@@ -74,18 +74,45 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-// ─── MongoDB Connection ─────────────────────────────────────────────────────
+// ─── MongoDB Connection (cached for serverless + standalone) ─────────────────
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/kudumba-vault";
+let connectionPromise = null;
 
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log("✅ Connected to MongoDB");
-    app.listen(PORT, () => {
-      console.log(`🚀 Server running on port ${PORT}`);
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+  if (!connectionPromise) {
+    connectionPromise = mongoose.connect(MONGODB_URI).catch((err) => {
+      connectionPromise = null;
+      throw err;
     });
-  })
-  .catch((err) => {
-    console.error("❌ MongoDB connection error:", err.message);
-    process.exit(1);
-  });
+  }
+  return connectionPromise;
+}
+
+// Ensure DB is connected for serverless requests (skip /api/health so health check stays fast)
+app.use(async (req, _res, next) => {
+  if (req.path === "/api/health") return next();
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Start HTTP server only when running standalone (not under Vercel serverless)
+if (!process.env.VERCEL) {
+  connectDB()
+    .then(() => {
+      console.log("✅ Connected to MongoDB");
+      app.listen(PORT, () => {
+        console.log(`🚀 Server running on port ${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error("❌ MongoDB connection error:", err.message);
+      process.exit(1);
+    });
+}
+
+export default app;
