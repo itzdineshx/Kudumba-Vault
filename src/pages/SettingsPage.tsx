@@ -85,8 +85,8 @@ const SettingsPage = () => {
       setShowPinSetup(false);
       clearVerification(); // Force re-verification with new PIN
       await loadStatus();
-    } catch (err: any) {
-      toast({ title: "Failed to set PIN", description: err?.message || "Something went wrong.", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to set PIN", description: err instanceof Error ? err.message : "Something went wrong.", variant: "destructive" });
     } finally {
       setSavingPin(false);
     }
@@ -99,8 +99,8 @@ const SettingsPage = () => {
       toast({ title: "PIN removed", description: "PIN verification has been disabled." });
       clearVerification();
       await loadStatus();
-    } catch (err: any) {
-      toast({ title: "Failed to remove PIN", description: err?.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to remove PIN", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
     } finally {
       setRemovingPin(false);
     }
@@ -131,11 +131,12 @@ const SettingsPage = () => {
       toast({ title: "Biometric registered!", description: `${deviceName} has been set up for verification.` });
       clearVerification();
       await loadStatus();
-    } catch (err: any) {
-      if (err?.message?.includes("cancelled")) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("cancelled")) {
         toast({ title: "Cancelled", description: "Biometric registration was cancelled.", variant: "destructive" });
       } else {
-        toast({ title: "Registration failed", description: err?.message || "Could not register biometric.", variant: "destructive" });
+        toast({ title: "Registration failed", description: msg || "Could not register biometric.", variant: "destructive" });
       }
     } finally {
       setRegisteringBiometric(false);
@@ -149,8 +150,8 @@ const SettingsPage = () => {
       toast({ title: "Biometric removed" });
       clearVerification();
       await loadStatus();
-    } catch (err: any) {
-      toast({ title: "Failed to remove", description: err?.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to remove", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
     } finally {
       setRemovingBiometric(null);
     }

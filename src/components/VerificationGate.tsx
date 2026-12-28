@@ -33,7 +33,7 @@ export default function VerificationGate({ open, onClose, onVerified, title }: V
   const [pin, setPin] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState("");
-  const [status, setStatus] = useState<{ hasPin: boolean; hasBiometric: boolean; biometricDevices: any[] } | null>(null);
+  const [status, setStatus] = useState<{ hasPin: boolean; hasBiometric: boolean; biometricDevices: { credentialId: string; deviceName: string; registeredAt: string }[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const pinInputRef = useRef<HTMLInputElement>(null);
 
@@ -82,8 +82,8 @@ export default function VerificationGate({ open, onClose, onVerified, title }: V
       } else {
         setError("Invalid PIN. Please try again.");
       }
-    } catch (err: any) {
-      setError(err?.message || "Verification failed");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Verification failed");
     } finally {
       setVerifying(false);
       setPin("");
@@ -106,11 +106,12 @@ export default function VerificationGate({ open, onClose, onVerified, title }: V
       } else {
         setError("Biometric verification failed.");
       }
-    } catch (err: any) {
-      if (err?.message?.includes("cancelled")) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("cancelled")) {
         setError("Biometric verification was cancelled.");
       } else {
-        setError(err?.message || "Biometric verification failed");
+        setError(msg || "Biometric verification failed");
       }
     } finally {
       setVerifying(false);

@@ -1,5 +1,13 @@
 // ─── Frontend API Service ─────────────────────────────────────────────────
 // Replaces localStorage/IndexedDB with real backend API calls to MongoDB
+import type { BlockchainRecord, FamilyMember, SecurityAlert, VaultDocument } from "@/types/vault";
+
+export interface EncryptedWalletData {
+  encryptedKey: string;
+  salt: string;
+  address: string;
+  version: number;
+}
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
@@ -113,11 +121,11 @@ export const authApi = {
 // ─── Documents ──────────────────────────────────────────────────────────────
 
 export const documentsApi = {
-  list(): Promise<any[]> {
+  list(): Promise<VaultDocument[]> {
     return request("/documents");
   },
 
-  get(id: string): Promise<any> {
+  get(id: string): Promise<VaultDocument> {
     return request(`/documents/${id}`);
   },
 
@@ -129,12 +137,12 @@ export const documentsApi = {
     fileType: string;
     size: string;
     encryptionKey?: string;
-    blockchain?: any;
+    blockchain?: BlockchainRecord;
     userName?: string;
     fileData?: string; // base64 encoded encrypted data
     originalName?: string;
     mimeType?: string;
-  }): Promise<any> {
+  }): Promise<VaultDocument> {
     return request("/documents", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -150,7 +158,7 @@ export const documentsApi = {
     return res.arrayBuffer();
   },
 
-  update(id: string, data: any): Promise<any> {
+  update(id: string, data: Partial<VaultDocument>): Promise<VaultDocument> {
     return request(`/documents/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -158,7 +166,7 @@ export const documentsApi = {
     });
   },
 
-  share(id: string, data: { memberId: string; permission: string; expiresAt?: string; memberName?: string; userName?: string }): Promise<any> {
+  share(id: string, data: { memberId: string; permission: string; expiresAt?: string; memberName?: string; userName?: string }): Promise<VaultDocument> {
     return request(`/documents/${id}/share`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -166,7 +174,7 @@ export const documentsApi = {
     });
   },
 
-  revoke(id: string, memberId: string): Promise<any> {
+  revoke(id: string, memberId: string): Promise<VaultDocument> {
     return request(`/documents/${id}/revoke`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -174,7 +182,7 @@ export const documentsApi = {
     });
   },
 
-  delete(id: string): Promise<any> {
+  delete(id: string): Promise<{ message: string }> {
     return request(`/documents/${id}`, { method: "DELETE" });
   },
 };
@@ -182,7 +190,7 @@ export const documentsApi = {
 // ─── Members ────────────────────────────────────────────────────────────────
 
 export const membersApi = {
-  list(): Promise<any[]> {
+  list(): Promise<FamilyMember[]> {
     return request("/members");
   },
 
@@ -191,13 +199,8 @@ export const membersApi = {
     email: string;
     relationship: string;
     password: string;
-    encryptedWallet?: {
-      encryptedKey: string;
-      salt: string;
-      address: string;
-      version: number;
-    };
-  }): Promise<any> {
+    encryptedWallet?: EncryptedWalletData;
+  }): Promise<FamilyMember> {
     return request("/members", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -205,7 +208,7 @@ export const membersApi = {
     });
   },
 
-  delete(id: string): Promise<any> {
+  delete(id: string): Promise<{ message: string }> {
     return request(`/members/${id}`, { method: "DELETE" });
   },
 
@@ -213,7 +216,7 @@ export const membersApi = {
     return request("/members/pending");
   },
 
-  approve(id: string, data?: { encryptedWallet?: any }): Promise<any> {
+  approve(id: string, data?: { encryptedWallet?: EncryptedWalletData }): Promise<FamilyMember> {
     return request(`/members/${id}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -221,7 +224,7 @@ export const membersApi = {
     });
   },
 
-  reject(id: string): Promise<any> {
+  reject(id: string): Promise<{ message: string }> {
     return request(`/members/${id}/reject`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -233,11 +236,11 @@ export const membersApi = {
 // ─── Alerts ─────────────────────────────────────────────────────────────────
 
 export const alertsApi = {
-  list(): Promise<any[]> {
+  list(): Promise<SecurityAlert[]> {
     return request("/alerts");
   },
 
-  create(data: { type: string; description: string; status?: string; ip?: string; details?: string }): Promise<any> {
+  create(data: { type: string; description: string; status?: string; ip?: string; details?: string }): Promise<SecurityAlert> {
     return request("/alerts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

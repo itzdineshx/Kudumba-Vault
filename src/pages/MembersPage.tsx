@@ -54,8 +54,8 @@ const MembersPage = () => {
       setEmail("");
       setMemberPassword("");
       setConfirmPassword("");
-    } catch (err: any) {
-      toast({ title: "Failed to add member", description: err?.message || "Something went wrong.", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to add member", description: err instanceof Error ? err.message : "Something went wrong.", variant: "destructive" });
     } finally {
       setAdding(false);
     }
@@ -89,8 +89,8 @@ const MembersPage = () => {
         description: `${approvePasswordDialog.name} has been approved and added to the blockchain network. Share this temporary wallet password with them so they can access their wallet.`,
       });
       setApprovePasswordDialog(null);
-    } catch (err: any) {
-      toast({ title: "Failed to approve member", description: err?.message || "Something went wrong.", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to approve member", description: err instanceof Error ? err.message : "Something went wrong.", variant: "destructive" });
     } finally {
       setApprovingId(null);
     }
@@ -101,8 +101,8 @@ const MembersPage = () => {
     try {
       await rejectMember(id);
       toast({ title: "Request rejected", description: `${memberName}'s join request has been rejected.` });
-    } catch (err: any) {
-      toast({ title: "Failed to reject", description: err?.message || "Something went wrong.", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to reject", description: err instanceof Error ? err.message : "Something went wrong.", variant: "destructive" });
     } finally {
       setRejectingId(null);
     }
@@ -112,8 +112,8 @@ const MembersPage = () => {
     try {
       await removeMember(id);
       toast({ title: "Member removed", description: `${memberName} has been removed from the vault.` });
-    } catch (err: any) {
-      toast({ title: "Failed to remove member", description: err?.message || "Something went wrong.", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to remove member", description: err instanceof Error ? err.message : "Something went wrong.", variant: "destructive" });
     }
   };
 
