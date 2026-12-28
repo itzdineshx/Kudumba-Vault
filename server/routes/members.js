@@ -60,23 +60,26 @@ router.post("/", async (req, res) => {
     }
 
     // Check if a user already exists with this email
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(409).json({ error: "A user with this email already exists" });
     }
 
     // Get the owner's familyName so the member is in the same family
     const owner = await User.findById(req.userId);
-    if (!owner) return res.status(404).json({ error: "Owner not found" });
+    if (!owner || owner.role !== "owner") {
+      return res.status(403).json({ error: "Only the family owner can add members" });
+    }
 
-    const avatarInitials = name.split(" ").map(n => n[0]).join("").toUpperCase();
+    const avatarInitials = name.trim().split(/\s+/).map(n => n[0]).join("").toUpperCase();
     const walletAddress = encryptedWallet?.address || undefined;
 
     // 1. Create User account for the member
     const passwordHash = await bcrypt.hash(password, 12);
     const memberUser = await User.create({
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       passwordHash,
       familyName: owner.familyName,
       familyId: owner.familyId,
@@ -94,8 +97,8 @@ router.post("/", async (req, res) => {
     // 2. Create Member record linked to the owner
     const member = await Member.create({
       userId: req.userId,
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       relationship,
       role: "member",
       avatarInitials,

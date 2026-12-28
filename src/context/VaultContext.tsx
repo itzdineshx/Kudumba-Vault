@@ -97,20 +97,46 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       setMembers(mems as FamilyMember[]);
       setAlerts(alts as SecurityAlert[]);
 
-      // Fetch pending members (only works for owners, silently fails for members)
-      try {
-        const pending = await membersApi.pending();
-        setPendingMembers(pending);
-      } catch {
+      // Fetch pending members only for owners
+      if (userRole === "owner") {
+        try {
+          const pending = await membersApi.pending();
+          setPendingMembers(pending);
+        } catch {
+          setPendingMembers([]);
+        }
+      } else {
         setPendingMembers([]);
       }
     } catch (err) {
       console.error("Failed to refresh data:", err);
     }
-  }, []);
+  }, [userRole]);
 
   useEffect(() => {
-    if (isLoggedIn) refreshData();
+    if (!isLoggedIn) return;
+    refreshData();
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshData();
+      }
+    }, 15000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        refreshData();
+      }
+    };
+
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
   }, [isLoggedIn, refreshData]);
 
   // ─── Auth Actions ─────────────────────────────────────────────────────────

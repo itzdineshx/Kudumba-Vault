@@ -13,7 +13,11 @@ router.post("/register", async (req, res) => {
     if (!name || !email || !password || !familyName) {
       return res.status(400).json({ error: "All fields are required" });
     }
-    const existing = await User.findOne({ email });
+    if (password.length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters" });
+    }
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(409).json({ error: "Email already registered" });
     }
@@ -29,7 +33,7 @@ router.post("/register", async (req, res) => {
       attempts++;
     } while (attempts < 10);
 
-    const user = await User.create({ name, email, passwordHash, familyName, familyId, role: "owner", status: "approved" });
+    const user = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash, familyName: familyName.trim(), familyId, role: "owner", status: "approved" });
     const token = generateToken(user._id.toString(), user.email);
     res.status(201).json({
       token,
@@ -59,15 +63,16 @@ router.post("/join", async (req, res) => {
     }
 
     // Check if email already registered
-    const existing = await User.findOne({ email });
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(409).json({ error: "Email already registered" });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       passwordHash,
       familyName: owner.familyName,
       familyId: owner.familyId,
@@ -102,7 +107,8 @@ router.post("/login", async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({ error: "Email and password are required" });
     }
-    const user = await User.findOne({ email });
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
@@ -123,7 +129,7 @@ router.post("/login", async (req, res) => {
 
     const response = {
       token,
-      user: { id: user._id, name: user.name, email: user.email, familyName: user.familyName, role: user.role },
+      user: { id: user._id, name: user.name, email: user.email, familyName: user.familyName, role: user.role, familyId: user.familyId },
     };
 
     if (user.role === "member" && user.encryptedWallet?.encryptedKey) {

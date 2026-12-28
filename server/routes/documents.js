@@ -23,6 +23,15 @@ function mimeFromName(name) {
   return (ext && EXT_MIME[ext]) || "application/octet-stream";
 }
 
+// Helper to check if a shared access entry is currently active (not revoked and not expired)
+function isShareActive(share, memberUserId) {
+  if (share.memberId !== memberUserId || share.revoked) return false;
+  if (share.permission === "time-limited" && share.expiresAt) {
+    return new Date(share.expiresAt).getTime() > Date.now();
+  }
+  return true;
+}
+
 // All routes require auth
 router.use(auth);
 
@@ -36,9 +45,8 @@ router.get("/", async (req, res) => {
     if (user.role === 'owner') {
       docs = await Document.find({ userId: req.userId }).sort({ timestamp: -1 });
     } else {
-      // For members, find documents shared with them
-      // Use $elemMatch to ensure the SAME array element matches both memberId and revoked
-      docs = await Document.find({
+      // For members, find documents shared with them and filter out expired shares
+      const candidates = await Document.find({
         privacy: 'shared',
         sharedWith: {
           $elemMatch: {
@@ -47,6 +55,7 @@ router.get("/", async (req, res) => {
           }
         }
       }).sort({ timestamp: -1 });
+      docs = candidates.filter(doc => doc.sharedWith.some(s => isShareActive(s, req.userId)));
     }
     res.json(docs);
   } catch (err) {
@@ -58,6 +67,9 @@ router.get("/", async (req, res) => {
 router.post("/", upload.single("file"), async (req, res) => {
   try {
     const { name, category, privacy, hash, fileType, size, encryptionKey, blockchain, originalName, mimeType } = req.body;
+    if (!name || !category || !hash) {
+      return res.status(400).json({ error: "Document name, category, and hash are required" });
+    }
 
     const docData = {
       userId: req.userId,
@@ -107,8 +119,8 @@ router.get("/:id", async (req, res) => {
     const doc = await Document.findOne({ _id: req.params.id });
     if (!doc) return res.status(404).json({ error: "Document not found" });
 
-    // Check access: owner or shared with user and not revoked
-    if (doc.userId.toString() !== req.userId && !(doc.privacy === 'shared' && doc.sharedWith.some(s => s.memberId === req.userId && !s.revoked))) {
+    // Check access: owner or shared with user, not revoked, and not expired
+    if (doc.userId.toString() !== req.userId && !(doc.privacy === 'shared' && doc.sharedWith.some(s => isShareActive(s, req.userId)))) {
       return res.status(403).json({ error: "Access denied" });
     }
 
@@ -124,8 +136,8 @@ router.get("/:id/file", async (req, res) => {
     const doc = await Document.findOne({ _id: req.params.id }).select("+fileData");
     if (!doc || !doc.fileData) return res.status(404).json({ error: "File not found" });
 
-    // Check access: owner or shared with user and not revoked
-    if (doc.userId.toString() !== req.userId && !(doc.privacy === 'shared' && doc.sharedWith.some(s => s.memberId === req.userId && !s.revoked))) {
+    // Check access: owner or shared with user, not revoked, and not expired
+    if (doc.userId.toString() !== req.userId && !(doc.privacy === 'shared' && doc.sharedWith.some(s => isShareActive(s, req.userId)))) {
       return res.status(403).json({ error: "Access denied" });
     }
 
@@ -217,6 +229,10 @@ router.post("/:id/revoke", async (req, res) => {
     doc.sharedWith = doc.sharedWith.map(s =>
       s.memberId === memberUserId ? { ...s.toObject(), revoked: true } : s
     );
+    const hasAnyActiveShare = doc.sharedWith.some(s => !s.revoked);
+    if (!hasAnyActiveShare) {
+      doc.privacy = "private";
+    }
     await doc.save();
     res.json(doc);
   } catch (err) {
