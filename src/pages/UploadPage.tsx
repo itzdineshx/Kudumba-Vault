@@ -15,7 +15,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload, FileUp, CheckCircle2, Lock, Hash, Cloud, LinkIcon,
   Wallet, AlertCircle, ExternalLink, Loader2,
-  CreditCard, ShieldCheck, Home, KeyRound, IdCard,
+  CreditCard, Shield, ShieldCheck, Home, KeyRound, IdCard,
   Eye, EyeOff, Copy, Globe
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
