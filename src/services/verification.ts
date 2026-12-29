@@ -88,8 +88,8 @@ export async function registerBiometric(
   userId: string,
   userName: string,
   challenge: string
-): Promise<{ credentialId: string; publicKey: string; attestation: string }> {
-  const challengeBuffer = Uint8Array.from(atob(challenge), c => c.charCodeAt(0));
+): Promise<{ credentialId: string; publicKey: string; attestation: string; clientDataJSON: string }> {
+  const challengeBuffer = base64urlToBuffer(challenge);
 
   const credential = (await navigator.credentials.create({
     publicKey: {
@@ -125,6 +125,7 @@ export async function registerBiometric(
     credentialId: bufferToBase64url(credential.rawId),
     publicKey: bufferToBase64url(response.getPublicKey()!),
     attestation: bufferToBase64url(response.attestationObject),
+    clientDataJSON: bufferToBase64url(response.clientDataJSON),
   };
 }
 
@@ -136,7 +137,7 @@ export async function verifyBiometric(
   challenge: string,
   credentialIds: string[]
 ): Promise<{ credentialId: string; signature: string; authenticatorData: string; clientDataJSON: string }> {
-  const challengeBuffer = Uint8Array.from(atob(challenge), c => c.charCodeAt(0));
+  const challengeBuffer = base64urlToBuffer(challenge);
 
   const allowCredentials = credentialIds.map(id => ({
     id: base64urlToBuffer(id),

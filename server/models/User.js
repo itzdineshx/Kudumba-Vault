@@ -26,9 +26,13 @@ const userSchema = new mongoose.Schema({
   biometricCredentials: [{
     credentialId: String,
     publicKey: String,
+    counter: { type: Number, default: 0 },
+    transports: [String],
     deviceName: { type: String, default: "Biometric Device" },
     registeredAt: { type: Date, default: Date.now },
   }],
+  _pendingChallenge: { type: String, default: null },
+  _challengeExpiry: { type: Number, default: 0 },
   createdAt: { type: Date, default: Date.now },
 });
 

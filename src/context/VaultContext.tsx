@@ -23,6 +23,7 @@ interface VaultContextType {
   loginWithRole: (role: UserRole) => void;
   logout: () => void;
   addDocument: (name: string, category: DocumentCategory, privacy: PrivacyLevel, fileType: string, size: string, hash: string, blockchain?: BlockchainRecord, encryptionKey?: string, fileData?: string, originalName?: string, mimeType?: string) => Promise<VaultDocument>;
+  uploadDocumentVersion: (docId: string, fileType: string, size: string, hash: string, encryptionKey?: string, fileData?: string, originalName?: string, mimeType?: string) => Promise<VaultDocument>;
   deleteDocument: (docId: string) => Promise<void>;
   updateDocumentBlockchain: (docId: string, blockchain: BlockchainRecord) => Promise<void>;
   shareDocument: (docId: string, memberId: string, permission: "view-only" | "time-limited", expiresAt?: string) => Promise<void>;
@@ -125,11 +126,30 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     if (!isLoggedIn) return;
     refreshData();
 
+    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api";
+    const token = localStorage.getItem("kv_token");
+    let eventSource: EventSource | null = null;
+    let sseConnected = false;
+
+    if (token && typeof EventSource !== "undefined") {
+      eventSource = new EventSource(`${apiBase}/events?token=${encodeURIComponent(token)}`);
+      eventSource.addEventListener("connected", () => {
+        sseConnected = true;
+      });
+      eventSource.addEventListener("vault:update", () => {
+        refreshData();
+      });
+      eventSource.onerror = () => {
+        sseConnected = false;
+      };
+    }
+
+    // Fallback polling when SSE is unavailable (e.g. serverless)
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (!sseConnected && document.visibilityState === "visible") {
         refreshData();
       }
-    }, 15000);
+    }, 30000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
@@ -141,6 +161,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
 
     return () => {
+      eventSource?.close();
       window.clearInterval(intervalId);
       window.removeEventListener("focus", handleVisibilityOrFocus);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
@@ -211,6 +232,18 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     });
     setDocuments(prev => [doc as VaultDocument, ...prev]);
     return doc as VaultDocument;
+  }, [userName]);
+
+  const uploadDocumentVersion = useCallback(async (
+    docId: string, fileType: string, size: string, hash: string,
+    encryptionKey?: string, fileData?: string, originalName?: string, mimeType?: string
+  ): Promise<VaultDocument> => {
+    const updated = await documentsApi.uploadVersion(docId, {
+      fileType, size, hash, encryptionKey, fileData, originalName, mimeType,
+      userName: userName || "Owner",
+    });
+    setDocuments(prev => prev.map(d => d.id === docId ? (updated as VaultDocument) : d));
+    return updated as VaultDocument;
   }, [userName]);
 
   const deleteDocument = useCallback(async (docId: string) => {
@@ -286,7 +319,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     <VaultContext.Provider value={{
       isLoggedIn, userRole, userId, userName, userEmail, familyName, familyId, documents, members, pendingMembers, alerts, isFirstTime, loading, isSyncing, lastSyncedAt,
       register, login, loginWithRole, logout,
-      addDocument, deleteDocument, updateDocumentBlockchain, shareDocument, revokeAccess,
+      addDocument, uploadDocumentVersion, deleteDocument, updateDocumentBlockchain, shareDocument, revokeAccess,
       addMember, removeMember, approveMember, rejectMember, addAlert, resetData, refreshData,
     }}>
       {children}

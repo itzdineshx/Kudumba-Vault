@@ -16,6 +16,18 @@ export interface BlockchainRecord {
   onChainOwner?: string;
 }
 
+export interface DocumentVersion {
+  version: number;
+  hash: string;
+  timestamp: string;
+  fileType?: string;
+  size?: string;
+  originalName?: string;
+  mimeType?: string;
+  encryptionKey?: string;
+  blockchain?: BlockchainRecord;
+}
+
 export interface VaultDocument {
   id: string;
   name: string;
@@ -25,6 +37,8 @@ export interface VaultDocument {
   timestamp: string;
   fileType: string;
   size: string;
+  version?: number;
+  versions?: DocumentVersion[];
   sharedWith: SharedAccess[];
   accessLog: AccessLogEntry[];
   blockchain?: BlockchainRecord;

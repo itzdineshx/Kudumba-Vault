@@ -4,6 +4,7 @@ import Member from "../models/Member.js";
 import User from "../models/User.js";
 import Alert from "../models/Alert.js";
 import { auth } from "../middleware/auth.js";
+import { emitToFamily, emitToUser } from "../services/events.js";
 
 const router = Router();
 router.use(auth);
@@ -111,6 +112,7 @@ router.post("/", async (req, res) => {
       memberUserId: memberUser._id,
     });
 
+    emitToFamily(owner.familyId, "vault:update", { type: "member_added" });
     res.status(201).json(member);
   } catch (err) {
     console.error("Add member error:", err);
@@ -129,7 +131,7 @@ router.delete("/:id", async (req, res) => {
     if (member.email) {
       await User.findOneAndDelete({ email: member.email, role: "member" });
     }
-
+    emitToUser(req.userId, "vault:update", { type: "member_removed" });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: "Failed to remove member" });
@@ -196,6 +198,7 @@ router.post("/:id/approve", async (req, res) => {
       status: "resolved",
     });
 
+    emitToFamily(owner.familyId, "vault:update", { type: "member_approved" });
     res.json(member);
   } catch (err) {
     console.error("Approve member error:", err);

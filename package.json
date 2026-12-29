@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:server": "cd server && npm test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

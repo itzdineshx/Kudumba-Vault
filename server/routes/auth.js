@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import Alert from "../models/Alert.js";
 import { generateToken, auth } from "../middleware/auth.js";
+import { emitToUser } from "../services/events.js";
 
 const router = Router();
 
@@ -89,6 +90,7 @@ router.post("/join", async (req, res) => {
       status: "warning",
       details: JSON.stringify({ memberId: user._id, name, email, relationship }),
     });
+    emitToUser(owner._id, "vault:update", { type: "member_request" });
 
     res.status(201).json({
       message: "Join request sent! The family head will review and approve your request.",

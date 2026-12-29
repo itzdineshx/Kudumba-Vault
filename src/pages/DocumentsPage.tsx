@@ -1,32 +1,36 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useVault } from "@/context/VaultContext";
 import { useBlockchain } from "@/context/BlockchainContext";
 import { CATEGORY_INFO, DocumentCategory, VaultDocument } from "@/types/vault";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { motion } from "framer-motion";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { FileText, Shield, Hash, Cloud, Clock, Share2, Download, CheckCircle2, Server, ExternalLink, Loader2, LinkIcon, AlertCircle, Trash2, Upload, Lock, Eye, X } from "lucide-react";
+import { FileText, Shield, Hash, Cloud, Clock, Share2, Download, CheckCircle2, Server, ExternalLink, Loader2, LinkIcon, AlertCircle, Trash2, Upload, Lock, Eye, X, Search, History } from "lucide-react";
 import { format } from "date-fns";
-import { formatHash, importKey, decryptFile } from "@/services/crypto";
+import { formatHash, importKey, decryptFile, hashFile, generateEncryptionKey, encryptFile, exportKey } from "@/services/crypto";
 import { toast } from "@/hooks/use-toast";
 import { documentsApi } from "@/services/api";
 import VerificationGate from "@/components/VerificationGate";
 import { isSessionVerified, refreshVerification } from "@/services/verification";
 
 const DocumentsPage = () => {
-  const { documents, userRole, deleteDocument } = useVault();
+  const { documents, userRole, deleteDocument, uploadDocumentVersion } = useVault();
   const { isContractReady, verifyDocumentOnChain } = useBlockchain();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [filter, setFilter] = useState<string>(searchParams.get("category") || "all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<VaultDocument | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [uploadingVersion, setUploadingVersion] = useState(false);
+  const versionFileInputRef = useRef<HTMLInputElement>(null);
   const [verifyResult, setVerifyResult] = useState<{ exists: boolean; owner: string; timestamp: number } | null>(null);
 
   // Verification gate state
@@ -41,7 +45,54 @@ const DocumentsPage = () => {
   const [viewerLoading, setViewerLoading] = useState(false);
 
   const visibleDocs = documents;
-  const filtered = filter === "all" ? visibleDocs : visibleDocs.filter(d => d.category === filter);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filtered = visibleDocs.filter(d => {
+    const matchesCat = filter === "all" || d.category === filter;
+    if (!matchesCat) return false;
+    if (!normalizedQuery) return true;
+    return (
+      d.name.toLowerCase().includes(normalizedQuery) ||
+      (d.originalName || "").toLowerCase().includes(normalizedQuery) ||
+      d.hash.toLowerCase().includes(normalizedQuery) ||
+      CATEGORY_INFO[d.category].label.toLowerCase().includes(normalizedQuery)
+    );
+  });
+
+  const handleVersionUpload = async (file: File) => {
+    if (!selected) return;
+    setUploadingVersion(true);
+    try {
+      const hash = await hashFile(file);
+      const key = await generateEncryptionKey();
+      const encrypted = await encryptFile(file, key);
+      const hexKey = await exportKey(key);
+      const bytes = new Uint8Array(encrypted);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      const base64Data = btoa(binary);
+      const sizeStr = file.size < 1024 ? `${file.size} B` : file.size < 1048576 ? `${(file.size / 1024).toFixed(1)} KB` : `${(file.size / 1048576).toFixed(1)} MB`;
+      const ext = file.name.split(".").pop()?.toUpperCase() || "FILE";
+      const updated = await uploadDocumentVersion(
+        selected.id,
+        ext,
+        sizeStr,
+        hash,
+        hexKey,
+        base64Data,
+        file.name,
+        file.type || "application/octet-stream"
+      );
+      setSelected(updated);
+      toast({
+        title: `Version v${updated.version || 2} uploaded`,
+        description: "Previous SHA-256 hash & metadata preserved in version history.",
+      });
+    } catch (err) {
+      toast({ title: "Version upload failed", description: String(err), variant: "destructive" });
+    } finally {
+      setUploadingVersion(false);
+    }
+  };
 
   /**
    * Check PIN/biometric verification before allowing document view/download.
@@ -91,20 +142,32 @@ const DocumentsPage = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold">Documents</h1>
           <p className="mt-1 text-muted-foreground">{filtered.length} document{filtered.length !== 1 ? "s" : ""} stored securely</p>
         </div>
-        <Select value={filter} onValueChange={setFilter}>
-          <SelectTrigger className="w-48"><SelectValue placeholder="Filter by category" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            {(Object.keys(CATEGORY_INFO) as DocumentCategory[]).map(c => (
-              <SelectItem key={c} value={c}>{CATEGORY_INFO[c].icon} {CATEGORY_INFO[c].label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search name, file, or hash..."
+              className="w-56 pl-8"
+              aria-label="Search documents"
+            />
+          </div>
+          <Select value={filter} onValueChange={setFilter}>
+            <SelectTrigger className="w-48"><SelectValue placeholder="Filter by category" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {(Object.keys(CATEGORY_INFO) as DocumentCategory[]).map(c => (
+                <SelectItem key={c} value={c}>{CATEGORY_INFO[c].icon} {CATEGORY_INFO[c].label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -389,23 +452,61 @@ const DocumentsPage = () => {
                   {downloading ? "Decrypting..." : "Download"}
                 </Button>
                 {userRole === "owner" && (
-                  <Button
-                    variant="outline"
-                    className="gap-1 text-destructive hover:text-destructive"
-                    onClick={async () => {
-                      try {
-                        await deleteDocument(selected.id);
-                        setSelected(null);
-                        toast({ title: "Deleted", description: "Document permanently removed." });
-                      } catch (err) {
-                        toast({ title: "Delete failed", description: String(err), variant: "destructive" });
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <>
+                    <input
+                      ref={versionFileInputRef}
+                      type="file"
+                      className="hidden"
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) handleVersionUpload(file);
+                        e.target.value = "";
+                      }}
+                    />
+                    <Button
+                      variant="outline"
+                      className="gap-1.5"
+                      disabled={uploadingVersion}
+                      onClick={() => versionFileInputRef.current?.click()}
+                    >
+                      {uploadingVersion ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                      New Version
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="gap-1 text-destructive hover:text-destructive"
+                      onClick={async () => {
+                        try {
+                          await deleteDocument(selected.id);
+                          setSelected(null);
+                          toast({ title: "Deleted", description: "Document permanently removed." });
+                        } catch (err) {
+                          toast({ title: "Delete failed", description: String(err), variant: "destructive" });
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </>
                 )}
               </div>
+
+              {selected.versions && selected.versions.length > 0 && (
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                    <History className="h-4 w-4 text-primary" />
+                    Version History (Current: v{selected.version || selected.versions.length + 1})
+                  </p>
+                  <div className="max-h-28 space-y-1.5 overflow-y-auto rounded-lg border bg-muted/30 p-2.5">
+                    {[...selected.versions].reverse().map(v => (
+                      <div key={`v-${v.version}`} className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="font-mono">v{v.version} · {formatHash(v.hash, 6)} ({v.size || "—"})</span>
+                        <span>{format(new Date(v.timestamp), "MMM d, HH:mm")}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {selected.accessLog.length > 0 && (
                 <div>

@@ -26,6 +26,18 @@ const blockchainRecordSchema = new mongoose.Schema({
   onChainOwner: String,
 }, { _id: false });
 
+const documentVersionSchema = new mongoose.Schema({
+  version: { type: Number, required: true },
+  hash: { type: String, required: true },
+  timestamp: { type: String, default: () => new Date().toISOString() },
+  fileType: String,
+  size: String,
+  originalName: String,
+  mimeType: String,
+  encryptionKey: String,
+  blockchain: blockchainRecordSchema,
+}, { _id: false });
+
 const documentSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   name: { type: String, required: true },
@@ -35,6 +47,8 @@ const documentSchema = new mongoose.Schema({
   timestamp: { type: String, default: () => new Date().toISOString() },
   fileType: String,
   size: String,
+  version: { type: Number, default: 1 },
+  versions: [documentVersionSchema],
   sharedWith: [sharedAccessSchema],
   accessLog: [accessLogEntrySchema],
   blockchain: blockchainRecordSchema,

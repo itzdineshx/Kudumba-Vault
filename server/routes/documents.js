@@ -5,6 +5,7 @@ import User from "../models/User.js";
 import Member from "../models/Member.js";
 import Alert from "../models/Alert.js";
 import { auth } from "../middleware/auth.js";
+import { emitToFamily, emitToUser } from "../services/events.js";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
@@ -106,6 +107,7 @@ router.post("/", upload.single("file"), async (req, res) => {
     }
 
     const doc = await Document.create(docData);
+    emitToUser(req.userId, "vault:update", { type: "document_created", docId: doc._id });
     res.status(201).json(doc);
   } catch (err) {
     console.error("Create document error:", err);
@@ -168,6 +170,7 @@ router.patch("/:id", async (req, res) => {
       { new: true }
     );
     if (!doc) return res.status(404).json({ error: "Document not found" });
+    emitToUser(req.userId, "vault:update", { type: "document_updated", docId: doc._id });
     res.json(doc);
   } catch (err) {
     res.status(500).json({ error: "Failed to update document" });
@@ -208,6 +211,8 @@ router.post("/:id/share", async (req, res) => {
       description: `Document "${doc.name}" has been shared with you.`,
       status: "warning",
     });
+    emitToUser(memberUserId, "vault:update", { type: "document_shared", docId: doc._id });
+    emitToUser(req.userId, "vault:update", { type: "document_shared", docId: doc._id });
 
     res.json(doc);
   } catch (err) {
@@ -234,9 +239,84 @@ router.post("/:id/revoke", async (req, res) => {
       doc.privacy = "private";
     }
     await doc.save();
+    emitToUser(memberUserId, "vault:update", { type: "document_revoked", docId: doc._id });
+    emitToUser(req.userId, "vault:update", { type: "document_revoked", docId: doc._id });
     res.json(doc);
   } catch (err) {
     res.status(500).json({ error: "Failed to revoke access" });
+  }
+});
+
+// POST /api/documents/:id/version — upload a new encrypted version while preserving hash history
+router.post("/:id/version", upload.single("file"), async (req, res) => {
+  try {
+    const { hash, fileType, size, encryptionKey, blockchain, originalName, mimeType, userName } = req.body;
+    if (!hash) {
+      return res.status(400).json({ error: "File hash is required for new version" });
+    }
+
+    const doc = await Document.findOne({ _id: req.params.id, userId: req.userId });
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    const currentVersion = doc.version || 1;
+    doc.versions = doc.versions || [];
+    doc.versions.push({
+      version: currentVersion,
+      hash: doc.hash,
+      timestamp: doc.timestamp,
+      fileType: doc.fileType,
+      size: doc.size,
+      originalName: doc.originalName,
+      mimeType: doc.mimeType,
+      encryptionKey: doc.encryptionKey,
+      blockchain: doc.blockchain,
+    });
+
+    doc.version = currentVersion + 1;
+    doc.hash = hash;
+    doc.timestamp = new Date().toISOString();
+    if (fileType) doc.fileType = fileType;
+    if (size) doc.size = size;
+    if (encryptionKey) doc.encryptionKey = encryptionKey;
+    if (originalName) doc.originalName = originalName;
+    if (mimeType) doc.mimeType = mimeType;
+
+    if (blockchain) {
+      try {
+        doc.blockchain = typeof blockchain === "string" ? JSON.parse(blockchain) : blockchain;
+      } catch {
+        doc.blockchain = blockchain;
+      }
+    } else {
+      doc.blockchain = undefined;
+    }
+
+    if (req.file) {
+      doc.fileData = req.file.buffer;
+    } else if (req.body.fileData) {
+      doc.fileData = Buffer.from(req.body.fileData, "base64");
+    }
+
+    doc.accessLog.push({
+      userId: "owner",
+      userName: userName || "Owner",
+      action: `Uploaded version v${doc.version}`,
+      timestamp: new Date().toISOString(),
+    });
+
+    await doc.save();
+
+    const owner = await User.findById(req.userId).select("familyId");
+    if (owner?.familyId) {
+      emitToFamily(owner.familyId, "vault:update", { type: "document_version", docId: doc._id, version: doc.version });
+    } else {
+      emitToUser(req.userId, "vault:update", { type: "document_version", docId: doc._id, version: doc.version });
+    }
+
+    res.json(doc);
+  } catch (err) {
+    console.error("Version upload error:", err);
+    res.status(500).json({ error: "Failed to upload new document version" });
   }
 });
 
@@ -245,6 +325,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const result = await Document.findOneAndDelete({ _id: req.params.id, userId: req.userId });
     if (!result) return res.status(404).json({ error: "Document not found" });
+    emitToUser(req.userId, "vault:update", { type: "document_deleted", docId: req.params.id });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete document" });

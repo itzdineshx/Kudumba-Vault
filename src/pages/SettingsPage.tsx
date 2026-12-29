@@ -125,6 +125,8 @@ const SettingsPage = () => {
       await verificationApi.registerBiometric({
         credentialId: credential.credentialId,
         publicKey: credential.publicKey,
+        attestation: credential.attestation,
+        clientDataJSON: credential.clientDataJSON,
         deviceName,
       });
 

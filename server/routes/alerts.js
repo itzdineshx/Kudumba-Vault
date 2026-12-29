@@ -1,6 +1,7 @@
 import { Router } from "express";
 import Alert from "../models/Alert.js";
 import { auth } from "../middleware/auth.js";
+import { emitToUser } from "../services/events.js";
 
 const router = Router();
 router.use(auth);
@@ -30,6 +31,7 @@ router.post("/", async (req, res) => {
       ip: ip || "",
       details: details || "",
     });
+    emitToUser(req.userId, "vault:update", { type: "alert_created" });
     res.status(201).json(alert);
   } catch (err) {
     res.status(500).json({ error: "Failed to create alert" });

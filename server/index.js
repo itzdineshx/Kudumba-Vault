@@ -8,6 +8,7 @@ import documentRoutes from "./routes/documents.js";
 import memberRoutes from "./routes/members.js";
 import alertRoutes from "./routes/alerts.js";
 import verificationRoutes from "./routes/verification.js";
+import eventRoutes from "./routes/events.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -50,31 +51,6 @@ function createRateLimiter(maxRequests, windowMs) {
 
 const sensitiveLimiter = createRateLimiter(40, 60 * 1000);
 
-// ─── Routes ──────────────────────────────────────────────────────────────────
-app.use("/api/auth", sensitiveLimiter, authRoutes);
-app.use("/api/documents", documentRoutes);
-app.use("/api/members", memberRoutes);
-app.use("/api/alerts", alertRoutes);
-app.use("/api/verification", sensitiveLimiter, verificationRoutes);
-
-// Health check
-app.get("/api/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    db: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
-    uptime: Math.floor(process.uptime()),
-    timestamp: new Date().toISOString(),
-  });
-});
-
-// Global error handler
-app.use((err, _req, res, _next) => {
-  console.error("Unhandled server error:", err);
-  res.status(err.status || 500).json({
-    error: process.env.NODE_ENV === "production" ? "Internal server error" : (err.message || "Internal server error"),
-  });
-});
-
 // ─── MongoDB Connection (cached for serverless + standalone) ─────────────────
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/kudumba-vault";
 if (!process.env.VERCEL && MONGODB_URI.startsWith("mongodb+srv://")) {
@@ -94,7 +70,7 @@ async function connectDB() {
   return connectionPromise;
 }
 
-// Ensure DB is connected for serverless requests (skip /api/health so health check stays fast)
+// Ensure DB is connected before handling API routes (skip /api/health so health check stays fast)
 app.use(async (req, _res, next) => {
   if (req.path === "/api/health") return next();
   try {
@@ -105,8 +81,34 @@ app.use(async (req, _res, next) => {
   }
 });
 
-// Start HTTP server only when running standalone (not under Vercel serverless)
-if (!process.env.VERCEL) {
+// ─── Routes ──────────────────────────────────────────────────────────────────
+app.use("/api/auth", sensitiveLimiter, authRoutes);
+app.use("/api/documents", documentRoutes);
+app.use("/api/members", memberRoutes);
+app.use("/api/alerts", alertRoutes);
+app.use("/api/verification", sensitiveLimiter, verificationRoutes);
+app.use("/api/events", eventRoutes);
+
+// Health check
+app.get("/api/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    db: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Global error handler
+app.use((err, _req, res, _next) => {
+  console.error("Unhandled server error:", err);
+  res.status(err.status || 500).json({
+    error: process.env.NODE_ENV === "production" ? "Internal server error" : (err.message || "Internal server error"),
+  });
+});
+
+// Start HTTP server only when running standalone (not under Vercel serverless or node --test)
+if (!process.env.VERCEL && !process.env.NODE_TEST_CONTEXT) {
   connectDB()
     .then(() => {
       console.log("✅ Connected to MongoDB");

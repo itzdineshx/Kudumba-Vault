@@ -98,7 +98,7 @@ export default function VerificationGate({ open, onClose, onVerified, title }: V
       const { challenge } = await verificationApi.getBiometricChallenge();
       const credentialIds = status.biometricDevices.map(d => d.credentialId);
       const assertion = await verifyBiometric(challenge, credentialIds);
-      const result = await verificationApi.verifyBiometric(assertion.credentialId);
+      const result = await verificationApi.verifyBiometric(assertion);
       if (result.verified) {
         setVerified("biometric");
         toast({ title: "Verified", description: "Biometric verification successful." });

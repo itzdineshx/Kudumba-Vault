@@ -185,6 +185,24 @@ export const documentsApi = {
   delete(id: string): Promise<{ message: string }> {
     return request(`/documents/${id}`, { method: "DELETE" });
   },
+
+  uploadVersion(id: string, data: {
+    hash: string;
+    fileType?: string;
+    size?: string;
+    encryptionKey?: string;
+    blockchain?: BlockchainRecord;
+    userName?: string;
+    fileData?: string;
+    originalName?: string;
+    mimeType?: string;
+  }): Promise<VaultDocument> {
+    return request(`/documents/${id}/version`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  },
 };
 
 // ─── Members ────────────────────────────────────────────────────────────────
@@ -292,7 +310,13 @@ export const verificationApi = {
   },
 
   /** Register biometric credential */
-  registerBiometric(data: { credentialId: string; publicKey: string; deviceName?: string }): Promise<{ success: boolean }> {
+  registerBiometric(data: {
+    credentialId: string;
+    publicKey: string;
+    deviceName?: string;
+    attestation?: string;
+    clientDataJSON?: string;
+  }): Promise<{ success: boolean }> {
     return request("/verification/biometric/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -301,11 +325,16 @@ export const verificationApi = {
   },
 
   /** Verify biometric */
-  verifyBiometric(credentialId: string): Promise<{ success: boolean; verified: boolean }> {
+  verifyBiometric(data: {
+    credentialId: string;
+    signature?: string;
+    authenticatorData?: string;
+    clientDataJSON?: string;
+  }): Promise<{ success: boolean; verified: boolean }> {
     return request("/verification/biometric/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credentialId }),
+      body: JSON.stringify(data),
     });
   },
 

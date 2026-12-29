@@ -1,6 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
+import { verifyRegistrationResponse, verifyAuthenticationResponse } from "@simplewebauthn/server";
 import User from "../models/User.js";
 import { auth } from "../middleware/auth.js";
 
@@ -84,10 +85,10 @@ router.delete("/pin", async (req, res) => {
 
 // ─── Biometric (WebAuthn) Management (family-synced) ────────────────────────
 
-// GET /api/verification/biometric/challenge — Get a fresh challenge
+// GET /api/verification/biometric/challenge — Get a fresh base64url challenge
 router.get("/biometric/challenge", async (req, res) => {
   try {
-    const challenge = crypto.randomBytes(32).toString("base64");
+    const challenge = crypto.randomBytes(32).toString("base64url");
     await User.findByIdAndUpdate(req.userId, {
       $set: { _pendingChallenge: challenge, _challengeExpiry: Date.now() + 120000 }
     });
@@ -97,26 +98,63 @@ router.get("/biometric/challenge", async (req, res) => {
   }
 });
 
-// POST /api/verification/biometric/register — Register a biometric credential (stored on current user, shared across family)
+// POST /api/verification/biometric/register — Register a biometric credential with SimpleWebAuthn verification
 router.post("/biometric/register", async (req, res) => {
   try {
-    const { credentialId, publicKey, deviceName } = req.body;
+    const { credentialId, publicKey, deviceName, attestation, clientDataJSON } = req.body;
     if (!credentialId || !publicKey) {
       return res.status(400).json({ error: "Credential data is required" });
     }
 
-    const user = await User.findById(req.userId).select("name");
-    const label = `${deviceName || "Biometric Device"} (${user?.name || "Unknown"})`;
+    const user = await User.findById(req.userId).select("name _pendingChallenge _challengeExpiry");
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    let storedPublicKey = publicKey;
+    let counter = 0;
+
+    if (attestation && clientDataJSON) {
+      if (!user._pendingChallenge || Date.now() > (user._challengeExpiry || 0)) {
+        return res.status(400).json({ error: "Registration challenge expired. Please try again." });
+      }
+      const origin = req.headers.origin || "http://localhost:8080";
+      const rpID = new URL(origin).hostname;
+      const verification = await verifyRegistrationResponse({
+        response: {
+          id: credentialId,
+          rawId: credentialId,
+          response: {
+            attestationObject: attestation,
+            clientDataJSON,
+          },
+          type: "public-key",
+          clientExtensionResults: {},
+        },
+        expectedChallenge: user._pendingChallenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: false,
+      });
+
+      if (!verification.verified || !verification.registrationInfo) {
+        return res.status(401).json({ error: "WebAuthn registration verification failed" });
+      }
+      storedPublicKey = Buffer.from(verification.registrationInfo.credential.publicKey).toString("base64url");
+      counter = verification.registrationInfo.credential.counter || 0;
+    }
+
+    const label = `${deviceName || "Biometric Device"} (${user.name || "Unknown"})`;
 
     await User.findByIdAndUpdate(req.userId, {
       $push: {
         biometricCredentials: {
           credentialId,
-          publicKey,
+          publicKey: storedPublicKey,
+          counter,
           deviceName: label,
           registeredAt: new Date(),
         }
-      }
+      },
+      $set: { _pendingChallenge: null, _challengeExpiry: 0 },
     });
 
     res.json({ success: true });
@@ -126,19 +164,69 @@ router.post("/biometric/register", async (req, res) => {
   }
 });
 
-// POST /api/verification/biometric/verify — Verify biometric (checks all family members' credentials)
+// POST /api/verification/biometric/verify — Cryptographically verify WebAuthn assertion via SimpleWebAuthn
 router.post("/biometric/verify", async (req, res) => {
   try {
-    const { credentialId } = req.body;
+    const { credentialId, signature, authenticatorData, clientDataJSON } = req.body;
     if (!credentialId) return res.status(400).json({ error: "Credential ID is required" });
 
     const { members } = await getFamilyMembers(req.userId);
-    const matched = members.some(m =>
-      m.biometricCredentials?.some(c => c.credentialId === credentialId)
-    );
+    let matchedMember = null;
+    let matchedCred = null;
 
-    if (!matched) {
+    for (const m of members) {
+      const cred = m.biometricCredentials?.find(c => c.credentialId === credentialId);
+      if (cred) {
+        matchedMember = m;
+        matchedCred = cred;
+        break;
+      }
+    }
+
+    if (!matchedMember || !matchedCred) {
       return res.status(401).json({ error: "Unrecognized biometric credential" });
+    }
+
+    if (signature && authenticatorData && clientDataJSON) {
+      const requester = await User.findById(req.userId).select("_pendingChallenge _challengeExpiry");
+      if (!requester?._pendingChallenge || Date.now() > (requester._challengeExpiry || 0)) {
+        return res.status(400).json({ error: "Verification challenge expired. Please try again." });
+      }
+
+      const origin = req.headers.origin || "http://localhost:8080";
+      const rpID = new URL(origin).hostname;
+      const verification = await verifyAuthenticationResponse({
+        response: {
+          id: credentialId,
+          rawId: credentialId,
+          response: {
+            authenticatorData,
+            clientDataJSON,
+            signature,
+          },
+          type: "public-key",
+          clientExtensionResults: {},
+        },
+        expectedChallenge: requester._pendingChallenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        credential: {
+          id: matchedCred.credentialId,
+          publicKey: new Uint8Array(Buffer.from(matchedCred.publicKey, "base64url")),
+          counter: matchedCred.counter || 0,
+        },
+        requireUserVerification: false,
+      });
+
+      if (!verification.verified) {
+        return res.status(401).json({ error: "Biometric signature verification failed" });
+      }
+
+      await User.updateOne(
+        { _id: matchedMember._id, "biometricCredentials.credentialId": credentialId },
+        { $set: { "biometricCredentials.$.counter": verification.authenticationInfo.newCounter } }
+      );
+      await User.findByIdAndUpdate(req.userId, { $set: { _pendingChallenge: null, _challengeExpiry: 0 } });
     }
 
     res.json({ success: true, verified: true });
