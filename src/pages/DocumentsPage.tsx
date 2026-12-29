@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { motion } from "framer-motion";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { FileText, Shield, Hash, Cloud, Clock, Share2, Download, CheckCircle2, Server, ExternalLink, Loader2, LinkIcon, AlertCircle, Trash2, Upload, Lock, Eye, X, Search, History } from "lucide-react";
+import { FileText, Shield, Hash, Clock, Share2, Download, CheckCircle2, ExternalLink, Loader2, LinkIcon, AlertCircle, Trash2, Upload, Lock, Eye, X, Search, History } from "lucide-react";
 import { format } from "date-fns";
 import { formatHash, importKey, decryptFile, hashFile, generateEncryptionKey, encryptFile, exportKey } from "@/services/crypto";
 import { toast } from "@/hooks/use-toast";
@@ -212,8 +212,11 @@ const DocumentsPage = () => {
                 </div>
                 <h3 className="font-semibold">{doc.name}</h3>
                 <p className="mt-1 text-xs text-muted-foreground">{CATEGORY_INFO[doc.category].label} · {doc.fileType}</p>
-                <div className="mt-3 flex items-center gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Badge variant={doc.privacy === "shared" ? "default" : "secondary"} className="text-[11px]">{doc.privacy === "shared" ? "👨‍👩‍👧‍👦 Shared" : "🔒 Private"}</Badge>
+                  {(doc.version || 1) > 1 && (
+                    <Badge variant="outline" className="text-[10px]">v{doc.version}</Badge>
+                  )}
                   <span className="text-[11px] text-muted-foreground">{format(new Date(doc.timestamp), "MMM d, yyyy")}</span>
                   <Badge variant="outline" className="gap-1 text-[10px] ml-auto border-orange-500/30 text-orange-500">
                     <Lock className="h-2.5 w-2.5" /> PIN
@@ -228,15 +231,18 @@ const DocumentsPage = () => {
 
       <Dialog open={!!selected} onOpenChange={() => setSelected(null)}>
         {selected && (
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto overflow-x-hidden">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
+              <DialogTitle className="flex items-center gap-2 pr-6">
                 <span className="text-2xl">{CATEGORY_INFO[selected.category].icon}</span>
-                {selected.name}
+                <span className="truncate">{selected.name}</span>
+                {(selected.version || 1) > 1 && (
+                  <Badge variant="secondary" className="text-xs">v{selected.version}</Badge>
+                )}
               </DialogTitle>
               <DialogDescription>Document details, security information, and actions</DialogDescription>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="flex flex-wrap gap-2">
                 <Badge variant={selected.privacy === "shared" ? "default" : "secondary"}>{selected.privacy === "shared" ? "👨‍👩‍👧‍👦 Family Shared" : "🔒 Private"}</Badge>
                 {selected.blockchain?.verified ? (
@@ -244,23 +250,26 @@ const DocumentsPage = () => {
                     <CheckCircle2 className="h-3 w-3" /> On-Chain Verified
                   </Badge>
                 ) : (
-                  <Tooltip>
-                    <TooltipTrigger>
-                      <Badge className="gap-1 bg-accent text-accent-foreground"><Shield className="h-3 w-3" /> Tamper-Proof Storage</Badge>
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-xs">Any change to this document will be detected. The hash is permanently recorded on the blockchain.</TooltipContent>
-                  </Tooltip>
+                  <Badge className="gap-1 bg-accent text-accent-foreground" title="Any change to this document will be detected.">
+                    <Shield className="h-3 w-3" /> Tamper-Proof Storage
+                  </Badge>
                 )}
               </div>
 
-              <div className="space-y-3 rounded-lg bg-muted p-4 text-sm">
-                <div className="flex items-start gap-2">
-                  <Hash className="mt-0.5 h-4 w-4 text-primary" />
-                  <div><p className="font-medium">SHA-256 Hash</p><p className="break-all font-mono text-[11px] text-muted-foreground">{selected.hash}</p></div>
+              <div className="space-y-3 overflow-hidden rounded-lg bg-muted p-4 text-sm">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <Hash className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">SHA-256 Hash</p>
+                    <p className="break-all font-mono text-[11px] leading-relaxed text-muted-foreground">{selected.hash}</p>
+                  </div>
                 </div>
-                <div className="flex items-start gap-2">
-                  <Clock className="mt-0.5 h-4 w-4 text-primary" />
-                  <div><p className="font-medium">Stored</p><p className="text-xs text-muted-foreground">{format(new Date(selected.timestamp), "PPpp")}</p></div>
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">Stored</p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(selected.timestamp), "PPpp")}</p>
+                  </div>
                 </div>
               </div>
 
@@ -332,23 +341,8 @@ const DocumentsPage = () => {
                 </div>
               )}
 
-              {/* Distributed storage visual */}
-              <div className="rounded-lg border p-4">
-                <p className="mb-3 text-sm font-medium">☁️ Distributed Storage</p>
-                <div className="flex items-center justify-between gap-2">
-                  {["Node A (US-East)", "Node B (EU-West)", "Node C (AP-South)"].map((node, i) => (
-                    <div key={i} className="flex flex-1 flex-col items-center rounded-lg bg-muted p-3">
-                      <Server className="mb-1 h-5 w-5 text-primary" />
-                      <span className="text-[10px] text-muted-foreground text-center">{node}</span>
-                      <Badge variant="outline" className="mt-1 text-[10px]">Active</Badge>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-2 text-center text-[11px] text-muted-foreground">Your document is safe even if your device is lost.</p>
-              </div>
-
               {/* Action buttons */}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {userRole === "owner" && (
                   <Button variant="outline" className="flex-1 gap-1" onClick={() => { setSelected(null); navigate("/sharing"); }}>
                     <Share2 className="h-4 w-4" /> Share

@@ -12,7 +12,7 @@ import { formatHash } from "@/services/crypto";
 const RECOVERY_STEPS = [
   { icon: AlertTriangle, label: "Device loss detected", description: "Simulating lost device scenario..." },
   { icon: Fingerprint, label: "Verifying wallet identity", description: "Verifying ownership via MetaMask signature..." },
-  { icon: Cloud, label: "Retrieving encrypted documents", description: "Fetching AES-256-GCM encrypted data from distributed storage..." },
+  { icon: Cloud, label: "Retrieving encrypted documents", description: "Fetching AES-256-GCM encrypted data from your secure vault..." },
   { icon: Hash, label: "Recomputing SHA-256 hashes", description: "Verifying file integrity with cryptographic hashes..." },
   { icon: LinkIcon, label: "Validating on Ethereum blockchain", description: "Cross-referencing document hashes on-chain..." },
   { icon: CheckCircle2, label: "Recovery complete!", description: "All documents restored and verified" },

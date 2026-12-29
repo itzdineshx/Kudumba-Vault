@@ -747,8 +747,11 @@ const UploadPage = () => {
                   )}
 
                   <div className="flex items-start gap-2">
-                    <Cloud className="mt-0.5 h-4 w-4 text-primary" />
-                    <div><p className="font-medium">Distributed Storage</p><p className="text-xs text-muted-foreground">Encrypted across 3 cloud nodes</p></div>
+                    <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">AES-256-GCM Encrypted Vault</p>
+                      <p className="text-xs text-muted-foreground">Encrypted client-side before secure cloud storage</p>
+                    </div>
                   </div>
                 </div>
 
