@@ -411,8 +411,8 @@ const DocumentsPage = () => {
                 <div>
                   <p className="mb-2 text-sm font-medium">Access Log</p>
                   <div className="max-h-32 space-y-1 overflow-y-auto">
-                    {selected.accessLog.map(l => (
-                      <div key={`${selected.id}-${l.id}`} className="flex justify-between text-xs text-muted-foreground">
+                    {selected.accessLog.map((l, idx) => (
+                      <div key={`${selected.id}-${l.id || idx}`} className="flex justify-between text-xs text-muted-foreground">
                         <span>{l.userName}: {l.action}</span>
                         <span>{format(new Date(l.timestamp), "MMM d, HH:mm")}</span>
                       </div>

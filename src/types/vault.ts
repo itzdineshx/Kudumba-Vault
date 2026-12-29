@@ -58,6 +58,7 @@ export interface FamilyMember {
   role: UserRole;
   avatarInitials: string;
   addedAt: string;
+  memberUserId?: string;
   walletAddress?: string;
   /** Whether this member has a managed (auto-generated) wallet */
   hasWallet?: boolean;

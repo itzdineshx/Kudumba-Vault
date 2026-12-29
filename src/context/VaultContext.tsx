@@ -16,6 +16,8 @@ interface VaultContextType {
   alerts: SecurityAlert[];
   isFirstTime: boolean;
   loading: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
   register: (name: string, email: string, password: string, familyName: string) => Promise<void>;
   login: (email: string, password: string) => Promise<{ success: boolean; encryptedWallet?: EncryptedWalletData }>;
   loginWithRole: (role: UserRole) => void;
@@ -50,6 +52,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [isFirstTime, setIsFirstTime] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   // ─── Check first-time status on mount ─────────────────────────────────────
 
@@ -87,6 +91,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
 
   const refreshData = useCallback(async () => {
     if (!authApi.hasToken()) return;
+    setIsSyncing(true);
     try {
       const [docs, mems, alts] = await Promise.all([
         documentsApi.list(),
@@ -96,6 +101,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       setDocuments(docs as VaultDocument[]);
       setMembers(mems as FamilyMember[]);
       setAlerts(alts as SecurityAlert[]);
+      setLastSyncedAt(new Date().toISOString());
 
       // Fetch pending members only for owners
       if (userRole === "owner") {
@@ -110,6 +116,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       console.error("Failed to refresh data:", err);
+    } finally {
+      setIsSyncing(false);
     }
   }, [userRole]);
 
@@ -276,7 +284,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <VaultContext.Provider value={{
-      isLoggedIn, userRole, userId, userName, userEmail, familyName, familyId, documents, members, pendingMembers, alerts, isFirstTime, loading,
+      isLoggedIn, userRole, userId, userName, userEmail, familyName, familyId, documents, members, pendingMembers, alerts, isFirstTime, loading, isSyncing, lastSyncedAt,
       register, login, loginWithRole, logout,
       addDocument, deleteDocument, updateDocumentBlockchain, shareDocument, revokeAccess,
       addMember, removeMember, approveMember, rejectMember, addAlert, resetData, refreshData,

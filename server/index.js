@@ -1,4 +1,5 @@
 import "dotenv/config";
+import dns from "dns";
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
@@ -76,6 +77,10 @@ app.use((err, _req, res, _next) => {
 
 // ─── MongoDB Connection (cached for serverless + standalone) ─────────────────
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/kudumba-vault";
+if (!process.env.VERCEL && MONGODB_URI.startsWith("mongodb+srv://")) {
+  // Work around local Windows DNS resolvers that refuse SRV queries for Atlas
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
 let connectionPromise = null;
 
 async function connectDB() {

@@ -267,7 +267,7 @@ const SharingPage = () => {
               </TableHeader>
               <TableBody>
                 {sharedDocs.flatMap(d => d.sharedWith.filter(s => !s.revoked).map(s => {
-                  const member = members.find(m => m.id === s.memberId);
+                  const member = members.find(m => m.id === s.memberId || m.memberUserId === s.memberId);
                   const rowKey = `${d.id}-${s.memberId}`;
                   return (
                     <TableRow key={rowKey}>

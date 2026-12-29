@@ -6,23 +6,30 @@ import { Badge } from "@/components/ui/badge";
 import { CATEGORY_INFO, DocumentCategory } from "@/types/vault";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { FileText, Share2, Users, ShieldAlert, Plus, Clock, LinkIcon, Wallet, CheckCircle2 } from "lucide-react";
+import { FileText, Share2, Users, ShieldAlert, Plus, Clock, LinkIcon, Wallet, CheckCircle2, Copy, Hash } from "lucide-react";
 import { format } from "date-fns";
 import { formatHash } from "@/services/crypto";
+import { toast } from "@/hooks/use-toast";
 
 const DashboardPage = () => {
-  const { documents, members, alerts, userRole, familyName, userName } = useVault();
+  const { documents, members, alerts, userRole, familyName, familyId, userName } = useVault();
   const { status, wallet, isContractReady, transactions, connectWallet } = useBlockchain();
   const navigate = useNavigate();
 
   const sharedDocs = documents.filter(d => d.privacy === "shared");
   const onChainDocs = documents.filter(d => d.blockchain?.verified);
   const stats = [
-    { label: "Total Documents", value: documents.length, icon: FileText, color: "bg-primary/10 text-primary" },
-    { label: "On-Chain Verified", value: onChainDocs.length, icon: LinkIcon, color: "bg-green-500/10 text-green-500" },
-    { label: "Family Members", value: members.length, icon: Users, color: "bg-accent/10 text-accent" },
-    { label: "Security Alerts", value: alerts.length, icon: ShieldAlert, color: "bg-destructive/10 text-destructive" },
+    { label: "Total Documents", value: documents.length, icon: FileText, color: "bg-primary/10 text-primary", to: "/documents" },
+    { label: "On-Chain Verified", value: onChainDocs.length, icon: LinkIcon, color: "bg-green-500/10 text-green-500", to: "/documents" },
+    { label: "Family Members", value: members.length, icon: Users, color: "bg-accent/10 text-accent", to: userRole === "owner" ? "/members" : "/dashboard" },
+    { label: "Security Alerts", value: alerts.length, icon: ShieldAlert, color: "bg-destructive/10 text-destructive", to: userRole === "owner" ? "/alerts" : "/dashboard" },
   ];
+
+  const copyFamilyId = () => {
+    if (!familyId) return;
+    navigator.clipboard.writeText(familyId);
+    toast({ title: "Family ID copied!", description: `Share ${familyId} with family members to invite them.` });
+  };
 
   const categoryCounts = (Object.keys(CATEGORY_INFO) as DocumentCategory[]).map(cat => ({
     ...CATEGORY_INFO[cat],
@@ -34,10 +41,24 @@ const DashboardPage = () => {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Welcome, {userName || (userRole === "owner" ? "Owner" : "Member")}</h1>
-          <p className="mt-1 text-muted-foreground">{familyName || "Family Vault"} · Secure Vault Dashboard</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-muted-foreground">
+            <span>{familyName || "Family Vault"} · Secure Vault Dashboard</span>
+            {userRole === "owner" && familyId && (
+              <button
+                type="button"
+                onClick={copyFamilyId}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-0.5 font-mono text-xs text-foreground transition-colors hover:bg-muted"
+                title="Click to copy Family ID"
+              >
+                <Hash className="h-3 w-3 text-primary" />
+                {familyId}
+                <Copy className="h-3 w-3 text-muted-foreground" />
+              </button>
+            )}
+          </div>
         </div>
         {userRole === "owner" && (
           <Button onClick={() => navigate("/upload")} size="lg" className="gap-2">
@@ -49,7 +70,7 @@ const DashboardPage = () => {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s, i) => (
           <motion.div key={s.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
-            <Card>
+            <Card className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md" onClick={() => navigate(s.to)}>
               <CardContent className="flex items-center gap-4 p-5">
                 <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${s.color}`}>
                   <s.icon className="h-6 w-6" />
@@ -91,8 +112,8 @@ const DashboardPage = () => {
                 <p className="text-sm text-muted-foreground">No activity yet. Upload a document to get started.</p>
               </div>
             ) : (
-            recentActivity.map(a => (
-              <div key={`${a.timestamp}-${a.action}`} className="flex items-center justify-between px-5 py-3.5">
+            recentActivity.map((a, idx) => (
+              <div key={`${a.timestamp}-${a.action}-${idx}`} className="flex items-center justify-between px-5 py-3.5">
                 <div className="flex items-center gap-3">
                   <Clock className="h-4 w-4 text-muted-foreground" />
                   <div>
